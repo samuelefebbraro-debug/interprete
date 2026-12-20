@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Interprete</title>
+<meta name="description" content="Interprete dal vivo: una persona parla, il telefono traduce a voce e a schermo per l'altra.">
+<meta name="theme-color" content="#16234a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{color-scheme:light dark;--me:light-dark(#ffffff,#121212);--ink:light-dark(#111111,#f2f2f2);--mute:light-dark(#5a5a5a,#a9a9a9);--line:light-dark(#e3e3e3,#2b2b2b);--them:#16234a;--acc:#ff4a1c}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--me);color:var(--ink);font:17px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;touch-action:manipulation;-webkit-tap-highlight-color:transparent;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+main{height:100dvh;display:flex;flex-direction:column}
+.half{flex:1 1 0;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;gap:10px;padding:14px 16px 16px;min-height:0}
+#half-them{background:var(--them);color:#fff}
+body:not(.flat) #half-them{transform:rotate(180deg)}
+.half header{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.lang{height:44px;padding:0 16px;border-radius:22px;border:1.5px solid currentColor;background:none;font-weight:600}
+.lang::after{content:" ▾"}
+.spk{width:44px;height:44px;border-radius:50%;border:0;background:none;display:grid;place-items:center;opacity:.8}
+.out{margin:0;align-self:center;max-height:100%;overflow:auto;font-size:clamp(24px,6.6vw,42px);line-height:1.2;font-weight:650;overflow-wrap:anywhere;cursor:pointer}
+.out:empty::before{content:attr(data-ph);font-size:17px;font-weight:400;opacity:.55}
+.heard{margin:0;max-height:4.3em;overflow:auto;font-size:16px;opacity:.75;overflow-wrap:anywhere}
+.heard:not(:empty)::before{content:"“"}.heard:not(:empty)::after{content:"”"}
+.mic{justify-self:center;width:100%;max-width:460px;height:70px;border:0;border-radius:35px;background:var(--acc);color:#fff;display:flex;align-items:center;justify-content:center;gap:12px;font-size:19px;font-weight:650}
+.mic[data-st=on]{background:transparent;color:inherit;box-shadow:inset 0 0 0 3px var(--acc);animation:pulse 1.2s ease-in-out infinite}
+.mic[data-st=wait]{opacity:.55}
+@keyframes pulse{50%{box-shadow:inset 0 0 0 8px var(--acc)}}
+</style>
+<main>
+  <section class="half" id="half-them">
+    <header>
+      <button class="lang" id="lang-them"></button>
+      <button class="spk" id="spk-them" aria-label="Ripeti"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg></button>
+    </header>
+    <p class="out" id="out-them"></p>
+    <p class="heard" id="heard-them"></p>
+    <button class="mic" id="mic-them"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="lab-them"></span></button>
+  </section>
+
+<style>
+.bar{display:flex;align-items:center;gap:6px;padding:4px 8px;background:light-dark(#efefef,#1c1c1c);border-block:1px solid var(--line)}
+.bar button{width:44px;height:44px;border:0;border-radius:12px;background:none;display:grid;place-items:center;flex:none}
+#note{flex:1;margin:0;text-align:center;font-size:14px;line-height:1.3;color:var(--mute)}
+</style>
+  <nav class="bar">
+    <button id="b-hist" aria-label="Conversazione"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></button>
+    <p id="note" role="status"></p>
+    <button id="b-set" aria-label="Impostazioni"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h3M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="9" cy="17" r="2.5"/></svg></button>
+  </nav>
+
+  <section class="half" id="half-me">
+    <header>
+      <button class="lang" id="lang-me"></button>
+      <button class="spk" id="spk-me" aria-label="Ripeti"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg></button>
+    </header>
+    <p class="out" id="out-me" data-ph="Qui leggi cosa ha detto l’altra persona, tradotto."></p>
+    <p class="heard" id="heard-me"></p>
+    <button class="mic" id="mic-me"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="lab-me"></span></button>
+  </section>
+</main>
+
+<style>
+.sheet{position:fixed;inset:0;z-index:5;background:var(--me);color:var(--ink);overflow:auto;padding:0 16px 40px}
+.sheet .top{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;background:var(--me)}
+.sheet h2{margin:0;font-size:26px;line-height:1.1}
+.btn{height:44px;padding:0 20px;border:0;border-radius:22px;background:var(--ink);color:var(--me);font-weight:600;flex:none}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;max-width:900px}
+.list button{min-height:62px;padding:10px 14px;border-radius:14px;border:1.5px solid var(--line);background:none;text-align:start}
+.list b{display:block;font-size:18px}.list span{font-size:14px;color:var(--mute)}
+.list button[aria-current=true]{border-color:var(--acc);box-shadow:inset 0 0 0 1.5px var(--acc)}
+.form{max-width:640px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:58px;padding:12px 0;border:0;border-bottom:1px solid var(--line);background:none;text-align:start}
+.row b{color:var(--acc);flex:none}
+.col{display:grid;gap:8px;padding:14px 0;border-bottom:1px solid var(--line)}
+input[type=checkbox]{width:26px;height:26px;flex:none;accent-color:var(--acc)}
+input[type=range]{width:100%;accent-color:var(--acc)}
+input[type=email],input[type=password]{font:inherit;font-size:16px;padding:12px;border-radius:12px;border:1.5px solid var(--line);background:none;color:inherit}
+details{padding:10px 0}summary{min-height:44px;display:flex;align-items:center;font-weight:600}
+.small{font-size:14px;color:var(--mute)}
+#hist-list{list-style:none;margin:0;padding:0;display:grid;gap:10px;max-width:640px}
+#hist-list li{padding:12px 14px;border-radius:14px;background:light-dark(#f2f2f2,#1d1d1d)}
+#hist-list .who{font-size:13px;color:var(--mute)}#hist-list .t{font-weight:650}
+</style>
+<div class="sheet" id="pick" hidden>
+  <div class="top"><h2 id="pick-h">Lingua</h2><button class="btn" id="pick-x">Chiudi</button></div>
+  <div class="list" id="pick-list"></div>
+</div>
+
+<div class="sheet" id="set" hidden>
+  <div class="top"><h2>Impostazioni</h2><button class="btn" id="set-x">Fatto</button></div>
+  <div class="form">
+    <button class="row" id="set-me"><span>Lingua di chi tiene il telefono</span><b id="set-me-v"></b></button>
+    <button class="row" id="set-them"><span>Lingua dell’altra persona</span><b id="set-them-v"></b></button>
+    <label class="row"><span>Leggi ad alta voce le traduzioni</span><input type="checkbox" id="opt-voice"></label>
+    <label class="row"><span>Capovolgi la metà in alto (quando siete uno di fronte all’altro)</span><input type="checkbox" id="opt-flip"></label>
+    <label class="col"><span>Velocità della voce: <b id="rate-v"></b></span><input type="range" id="opt-rate" min="0.7" max="1.3" step="0.1"></label>
+    <details>
+      <summary>Avanzate</summary>
+      <p class="small">La traduzione gratuita (MyMemory) arriva a circa 5.000 caratteri al giorno. Con un’email arriva a circa 50.000.</p>
+      <label class="col"><span>Email (facoltativa)</span><input type="email" id="opt-mail" autocomplete="email"></label>
+      <p class="small">Con una chiave Google Cloud Translation la traduzione è più precisa. Google offre 500.000 caratteri gratis al mese, ma va attivata la fatturazione. La chiave resta solo su questo telefono.</p>
+      <label class="col"><span>Chiave Google (facoltativa)</span><input type="password" id="opt-key" autocomplete="off"></label>
+    </details>
+  </div>
+</div>
+
+<div class="sheet" id="hist" hidden>
+  <div class="top"><h2>Conversazione</h2><button class="btn" id="hist-x">Chiudi</button></div>
+  <ol id="hist-list"></ol>
+  <p class="small">Resta solo finché la pagina è aperta: non viene salvata da nessuna parte.</p>
+</div>
+
+<script>
+{
+const L=[
+ ['it','Italiano','Italiano','it-IT','it','Tocca e parla','Ti ascolto…'],
+ ['en','Inglese','English','en-GB','en','Tap and speak','Listening…'],
+ ['es','Spagnolo','Español','es-ES','es','Toca y habla','Escuchando…'],
+ ['fr','Francese','Français','fr-FR','fr','Touchez et parlez','J’écoute…'],
+ ['de','Tedesco','Deutsch','de-DE','de','Tippen und sprechen','Ich höre zu…'],
+ ['pt','Portoghese','Português','pt-PT','pt','Toque e fale','A ouvir…'],
+ ['br','Portoghese (Brasile)','Português (Brasil)','pt-BR','pt','Toque e fale','Ouvindo…'],
+ ['ro','Rumeno','Română','ro-RO','ro','Atinge și vorbește','Ascult…'],
+ ['sq','Albanese','Shqip','sq-AL','sq','Prek dhe fol','Po dëgjoj…'],
+ ['ar','Arabo','العربية','ar-SA','ar','اضغط وتكلّم','أستمع…'],
+ ['zh','Cinese','中文','zh-CN','zh-CN','点击说话','正在听…'],
+ ['ru','Russo','Русский','ru-RU','ru','Нажмите и говорите','Слушаю…'],
+ ['uk','Ucraino','Українська','uk-UA','uk','Натисніть і говоріть','Слухаю…'],
+ ['pl','Polacco','Polski','pl-PL','pl','Dotknij i mów','Słucham…'],
+ ['tr','Turco','Türkçe','tr-TR','tr','Dokun ve konuş','Dinliyorum…'],
+ ['hi','Hindi','हिन्दी','hi-IN','hi','टैप करें और बोलें','सुन रहा हूँ…'],
+ ['bn','Bengalese','বাংলা','bn-BD','bn','ট্যাপ করে বলুন','শুনছি…'],
+ ['ur','Urdu','اردو','ur-PK','ur','ٹیپ کریں اور بولیں','سن رہا ہوں…'],
+ ['pa','Punjabi','ਪੰਜਾਬੀ','pa-IN','pa','ਟੈਪ ਕਰੋ ਤੇ ਬੋਲੋ','ਸੁਣ ਰਿਹਾ ਹਾਂ…'],
+ ['tl','Filippino','Filipino','fil-PH','tl','I-tap at magsalita','Nakikinig…'],
+ ['ja','Giapponese','日本語','ja-JP','ja','タップして話す','聞いています…'],
+ ['ko','Coreano','한국어','ko-KR','ko','탭하고 말하세요','듣고 있어요…'],
+ ['nl','Olandese','Nederlands','nl-NL','nl','Tik en spreek','Ik luister…'],
+ ['el','Greco','Ελληνικά','el-GR','el','Πατήστε και μιλήστε','Ακούω…']
+].map(([id,it,nat,sr,tr,tap,hear])=>({id,it,nat,sr,tr,tap,hear,rtl:id==='ar'||id==='ur'}));
+
+const $=id=>document.getElementById(id);
+const P='interprete:';
+const get=(k,d)=>{try{const v=localStorage.getItem(P+k);return v==null?d:JSON.parse(v)}catch(e){return d}};
+const put=(k,v)=>{try{localStorage.setItem(P+k,JSON.stringify(v))}catch(e){}};
+const S={me:get('me','it'),them:get('them','en'),voice:get('voice',true),flip:get('flip',true),rate:get('rate',1),key:get('key',''),mail:get('mail','')};
+const lang=id=>L.find(l=>l.id===id)||L[0];
+const other=s=>s==='me'?'them':'me';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const HINT='Tocca il microfono, parla e poi fermati: traduce da solo.';
+const ERR={
+ 'not-allowed':'Serve il permesso del microfono: tocca il lucchetto accanto all’indirizzo e consenti il microfono.',
+ 'service-not-allowed':'Serve il permesso del microfono: tocca il lucchetto accanto all’indirizzo e consenti il microfono.',
+ 'no-speech':'Non ho sentito niente. Tocca e riprova.',
+ 'audio-capture':'Il microfono non risponde. Chiudi le altre app che lo usano e riprova.',
+ 'network':'Serve la connessione a internet.',
+ 'language-not-supported':'Questa lingua non è riconosciuta dal telefono.'
+};
+const log=[];
+const last={me:'',them:''};
+let rec=null,live=null,lock=null;
+
+function note(m){$('note').textContent=m||HINT}
+
+function mic(side,st){
+  const b=$('mic-'+side),l=lang(S[side]);
+  b.dataset.st=st;
+  $('lab-'+side).textContent=st==='on'?l.hear:st==='wait'?'…':l.tap;
+}
+
+function paint(){
+  for(const s of ['me','them']){
+    const l=lang(S[s]),h=$('half-'+s);
+    $('lang-'+s).textContent=s==='me'?l.it:l.nat;
+    h.dir=l.rtl?'rtl':'ltr';
+    h.lang=l.sr;
+    mic(s,live===s?'on':'');
+  }
+  $('set-me-v').textContent=lang(S.me).it;
+  $('set-them-v').textContent=lang(S.them).it;
+  document.body.classList.toggle('flat',!S.flip);
+}
+
+async function wake(){
+  try{if(!lock&&navigator.wakeLock){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>{lock=null})}}catch(e){}
+}
+
+let voices=[];
+const loadVoices=()=>{try{voices=speechSynthesis.getVoices()}catch(e){}};
+if('speechSynthesis' in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}
+
+function say(text,l){
+  if(!text||!S.voice||!('speechSynthesis' in window))return;
+  try{
+    speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(text);
+    u.lang=l.sr;u.rate=S.rate;
+    const norm=v=>v.lang.replace('_','-').toLowerCase();
+    const base=l.sr.split('-')[0].toLowerCase();
+    const v=voices.find(v=>norm(v)===l.sr.toLowerCase())||voices.find(v=>norm(v).split('-')[0]===base);
+    if(v)u.voice=v;
+    speechSynthesis.speak(u);
+  }catch(e){}
+}
+
+const enc=new TextEncoder();
+const bytes=s=>enc.encode(s).length;
+function chunks(s){
+  if(bytes(s)<=450)return [s];
+  const out=[];let cur='';
+  for(const w of s.split(/(\s+)/)){
+    for(const p of bytes(w)>450?[...w]:[w]){
+      if(bytes(cur+p)>450){out.push(cur);cur=''}
+      cur+=p;
+    }
+  }
+  out.push(cur);
+  return out.map(x=>x.trim()).filter(Boolean);
+}
+const plain=s=>new DOMParser().parseFromString(s,'text/html').documentElement.textContent;
+
+async function translate(q,from,to){
+  if(from.tr===to.tr)return q;
+  if(S.key){
+    const r=await fetch('https://translation.googleapis.com/language/translate/v2?key='+encodeURIComponent(S.key),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q,source:from.tr,target:to.tr,format:'text'})});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error('google');
+    return j.data.translations[0].translatedText;
+  }
+  const parts=[];
+  for(const c of chunks(q)){
+    const u='https://api.mymemory.translated.net/get?q='+encodeURIComponent(c)+'&langpair='+encodeURIComponent(from.tr+'|'+to.tr)+(S.mail?'&de='+encodeURIComponent(S.mail):'');
+    const r=await fetch(u);
+    const j=await r.json().catch(()=>({}));
+    if(r.status===429||j.quotaFinished)throw new Error('quota');
+    if(String(j.responseStatus)!=='200'||!j.responseData)throw new Error('mymemory');
+    parts.push(plain(j.responseData.translatedText));
+  }
+  return parts.join(' ');
+}
+
+async function go(side,text){
+  const o=other(side),from=lang(S[side]),to=lang(S[o]);
+  $('heard-'+side).textContent=text;
+  $('out-'+o).textContent='…';
+  mic(side,'wait');
+  try{
+    const t=await translate(text,from,to);
+    $('out-'+o).textContent=t;
+    last[o]=t;
+    log.unshift({at:new Date(),side,text,t});
+    if(log.length>100)log.pop();
+    note('');
+    say(t,to);
+  }catch(e){
+    $('out-'+o).textContent='';
+    note(e.message==='quota'?'Finite le traduzioni gratuite di oggi. Riprova domani, oppure aggiungi una chiave Google nelle impostazioni.':e.message==='google'?'La chiave Google non funziona. Controllala nelle impostazioni.':'Traduzione non riuscita. Controlla internet e riprova.');
+  }finally{
+    if(live!==side)mic(side,'');
+  }
+}
+
+function listen(side){
+  wake();
+  if(!SR){note('Qui la voce non viene riconosciuta: apri la pagina con Google Chrome.');return}
+  if(rec){
+    if(live===side){try{rec.stop()}catch(e){}return}
+    const old=live;rec.onend=null;try{rec.abort()}catch(e){}rec=null;live=null;mic(old,'');
+  }
+  try{speechSynthesis.cancel()}catch(e){}
+  const o=other(side);
+  const r=new SR();
+  r.lang=lang(S[side]).sr;r.interimResults=true;r.continuous=false;r.maxAlternatives=1;
+  let text='',failed=false;
+  r.onresult=e=>{
+    let f='',i='';
+    for(const x of e.results){if(x.isFinal)f+=x[0].transcript;else i+=x[0].transcript}
+    text=(f+' '+i).trim();
+    $('heard-'+side).textContent=text;
+    $('out-'+side).textContent='';
+    $('heard-'+o).textContent='';
+  };
+  r.onerror=e=>{failed=true;if(e.error!=='aborted')note(ERR[e.error]||'Problema con il microfono. Riprova.')};
+  r.onend=()=>{
+    if(rec!==r)return;
+    rec=null;live=null;mic(side,'');
+    if(text)go(side,text);
+    else if(!failed)note(ERR['no-speech']);
+  };
+  rec=r;live=side;mic(side,'on');note('');
+  try{r.start()}catch(e){rec=null;live=null;mic(side,'');note('Non riesco ad avviare il microfono. Riprova.')}
+}
+
+let picking='them';
+function openPick(side){
+  picking=side;
+  $('pick-h').textContent=side==='me'?'La tua lingua':'Lingua dell’altra persona';
+  $('pick-list').innerHTML=L.map(l=>'<button data-id="'+l.id+'" aria-current="'+(S[side]===l.id)+'"><b>'+esc(l.nat)+'</b><span>'+esc(l.it)+'</span></button>').join('');
+  $('pick').hidden=false;
+}
+$('pick-list').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-id]');if(!b)return;
+  S[picking]=b.dataset.id;put(picking,S[picking]);
+  $('out-'+picking).textContent='';$('heard-'+picking).textContent='';
+  paint();$('pick').hidden=true;
+});
+$('pick-x').onclick=()=>{$('pick').hidden=true};
+
+function openSet(){
+  $('opt-voice').checked=S.voice;$('opt-flip').checked=S.flip;
+  $('opt-rate').value=S.rate;$('rate-v').textContent=S.rate.toFixed(1);
+  $('opt-mail').value=S.mail;$('opt-key').value=S.key;
+  $('set').hidden=false;
+}
+$('opt-voice').onchange=e=>{S.voice=e.target.checked;put('voice',S.voice);if(!S.voice)try{speechSynthesis.cancel()}catch(x){}};
+$('opt-flip').onchange=e=>{S.flip=e.target.checked;put('flip',S.flip);paint()};
+$('opt-rate').oninput=e=>{S.rate=+e.target.value;put('rate',S.rate);$('rate-v').textContent=S.rate.toFixed(1)};
+$('opt-mail').onchange=e=>{S.mail=e.target.value.trim();put('mail',S.mail)};
+$('opt-key').onchange=e=>{S.key=e.target.value.trim();put('key',S.key)};
+$('set-me').onclick=()=>{$('set').hidden=true;openPick('me')};
+$('set-them').onclick=()=>{$('set').hidden=true;openPick('them')};
+$('set-x').onclick=()=>{$('set').hidden=true};
+$('b-set').onclick=openSet;
+
+$('b-hist').onclick=()=>{
+  const t=d=>d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
+  $('hist-list').innerHTML=log.length?log.map(x=>'<li><div class="who">'+esc(t(x.at))+' · '+(x.side==='me'?'Tu':'Altra persona')+'</div><div dir="auto">'+esc(x.text)+'</div><div class="t" dir="auto">'+esc(x.t)+'</div></li>').join(''):'<li>Ancora niente.</li>';
+  $('hist').hidden=false;
+};
+$('hist-x').onclick=()=>{$('hist').hidden=true};
+
+for(const s of ['me','them']){
+  $('mic-'+s).onclick=()=>listen(s);
+  $('lang-'+s).onclick=()=>openPick(s);
+  $('spk-'+s).onclick=()=>say(last[s],lang(S[s]));
+  $('out-'+s).onclick=()=>say(last[s],lang(S[s]));
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='hidden'&&rec){try{rec.abort()}catch(e){}}
+  else if(document.visibilityState==='visible'&&lock===null&&log.length)wake();
+});
+
+paint();
+note(SR?'':'Qui la voce non viene riconosciuta: apri la pagina con Google Chrome.');
+}
+</script>
+</body>
+</html>
